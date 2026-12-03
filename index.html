@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Encaixa Foto • Planejador de cobertura</title>
+<style>
+:root{color-scheme:light;--ink:#20272e;--mut:#53626b;--edge:#cbd6d7;--cream:#f7f5ee;--accent:#135b50}
+*{box-sizing:border-box}body{margin:0;background:var(--cream);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:840px;margin:auto;padding:32px 18px 60px}h1{margin:2px 0;font-size:clamp(2rem,6vw,3.5rem);line-height:1.08}h2{font-size:1.15rem;margin:0 0 12px}p{margin:.45rem 0}.tag{color:var(--accent);font-weight:750;letter-spacing:.08em;font-size:.75rem;text-transform:uppercase}
+section{background:#fff;border:1px solid var(--edge);border-radius:14px;padding:18px;margin:18px 0}label{display:block;font-weight:600;font-size:.9rem}
+input,select,button,textarea{font:inherit}input,select,textarea{display:block;border:1px solid #84969a;border-radius:8px;padding:8px;background:white;color:var(--ink);width:100%;min-width:0}button{border:1px solid var(--accent);border-radius:8px;padding:8px 13px;background:white;color:var(--accent);font-weight:650;cursor:pointer}button.main{background:var(--accent);color:white}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #008575;outline-offset:2px}
+.setup{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.item{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) minmax(0,.8fr) auto;gap:8px;align-items:end;border-top:1px solid var(--edge);padding:11px 0}.item button{margin-bottom:1px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.quiet{color:var(--mut);font-size:.9rem}.status{padding:11px 13px;border-radius:8px;background:#e3f5ef}.warn{background:#fff0d9}.room{min-height:25px}textarea{margin:10px 0;min-height:130px}
+@media(max-width:650px){.item{grid-template-columns:repeat(2,minmax(0,1fr))}.item label:first-child{grid-column:1/-1}.item button{width:max-content}} 
+
+fieldset{min-inline-size:0;border:0;padding:0;margin:0}fieldset legend{font-weight:650;margin-bottom:8px}button,input,select{min-height:44px}button:disabled{opacity:.6;cursor:default}.item{grid-template-columns:repeat(4,minmax(0,1fr));align-items:end}.item label:first-child{grid-column:span 2}.item label:last-of-type{grid-column:span 2}.item small{grid-column:1/-1;color:var(--mut)}.lockSetup{margin-top:12px}.lockToggle{display:flex;align-items:center;gap:8px}.lockToggle input{width:22px;min-height:22px}.lockSetup .setup{margin-top:8px}.lockSetup .setup[hidden]{display:none}.remove{justify-self:start}.schedule{overflow-wrap:anywhere}
+@media(max-width:650px){main{padding:20px 12px 40px}section{padding:14px}.item{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:360px){.setup{grid-template-columns:minmax(0,1fr)}}
+</style>
+<main><header><p class="tag">Versão 0.2 • roda offline</p><h1>Encaixa Foto</h1><p>Planeje a cobertura de foto e vídeo. Confira horários, folga e conflitos antes de fechar a agenda.</p></header>
+<section aria-labelledby="config"><h2 id="config">1. Defina a cobertura</h2><div class="actions" style="margin:0 0 12px"><button id="example" type="button">Modelo de 5 horas</button><button id="example7" type="button">Modelo de 7 horas</button></div><div class="setup">
+<label>Horário de início<input id="start" type="time" value="16:00" required></label>
+<label>Duração contratada (minutos)<input id="length" type="number" min="1" max="1440" step="1" value="300" required></label></div>
+<fieldset class="lockSetup"><legend>Cerimônia</legend><label class="lockToggle"><input id="lock" type="checkbox"> Fixar horário da cerimônia</label><div class="setup" id="lockedFields" hidden><label>Horário fixo<input id="lockTime" type="time" value="17:00"></label><label>Dia da cerimônia<select id="lockDay"><option value="0">Mesmo dia</option><option value="1">Dia seguinte</option></select></label></div></fieldset>
+<p class="quiet">Exemplo: 5 horas = 300 minutos. Espaços livres e deslocamentos também fazem parte da janela.</p></section>
+<section aria-labelledby="timeline"><h2 id="timeline">2. Monte o cronograma</h2><div id="rows"></div><div class="actions"><button id="add" type="button">Adicionar etapa</button></div>
+<p class="quiet">Use “Dia seguinte” apenas para etapas que começam após a meia-noite. Adicione chegada e deslocamento como etapas, escolhendo a equipe envolvida. Etapas paralelas só geram conflito se usarem a mesma equipe. “Sem equipe” não entra na verificação.</p></section>
+<section aria-labelledby="result"><h2 id="result">3. Confira e compartilhe</h2><div id="status" class="status" role="status"></div><ul class="schedule" id="warnings" aria-label="Pontos de atenção"></ul><label for="summary">Resumo para copiar</label><textarea id="summary" readonly></textarea><button class="main" id="copy" type="button">Copiar resumo</button> <span id="copyStatus" class="quiet room" role="status"></span></section>
+<footer class="quiet">Sem conta, sem envio de dados e sem armazenamento. Use nomes de etapas, não dados de clientes.</footer></main>
+<template id="line"><div class="item"><label>Etapa<input class="name" type="text" maxlength="80" required></label><label>Início<input class="time" type="time" required></label><label>Dia<select class="day"><option value="0">Mesmo dia</option><option value="1">Dia seguinte</option></select></label><label>Minutos<input class="minutes" type="number" min="1" max="1440" step="1" required></label><label>Equipe<select class="team"><option value="both">Foto e vídeo</option><option value="photo">Foto</option><option value="video">Vídeo</option><option value="none">Sem equipe</option></select></label><label>Responsável (opcional)<input class="owner" maxlength="80" placeholder="Ex.: fotógrafo principal"></label><label>Local (opcional)<input class="place" maxlength="100" placeholder="Ex.: salão principal"></label><label class="lockToggle"><input type="checkbox" class="ceremony"> É cerimônia</label><button type="button" class="remove">Remover</button></div></template>
+<script id="core">
+const clock = s => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(s) ? Number(s.slice(0,2))*60+Number(s.slice(3)) : NaN;
+const duration = n => Number.isInteger(n) && n >= 1 && n <= 1440;
+function formatMinute(n){
+  const d=Math.floor(n/1440), rem=n%1440;
+  return String(Math.floor(rem/60)).padStart(2,'0')+':'+String(rem%60).padStart(2,'0')+(d?' (+'+d+' dia'+(d===1?'':'s')+')':'');
+}
+const teams={both:['photo','video'],photo:['photo'],video:['video'],none:[]};
+const labels={both:'Foto e vídeo',photo:'Foto',video:'Vídeo',none:'Sem equipe'};
+function plan(start, length, steps, fixed=null){
+  const first=clock(start);
+  if(!Number.isFinite(first)||!duration(length)) throw Error('Informe um início e uma duração válida de 1 a 1.440 minutos.');
+  const end=first+length;
+  const fixedMinute=fixed?clock(fixed.time)+fixed.day*1440:null;
+  if(fixed && (!Number.isFinite(fixedMinute)||![0,1].includes(fixed.day))) throw Error('Informe um horário válido para a cerimônia.');
+  const ceremonyCount=steps.filter(s=>s.ceremony).length;
+  if(fixed && ceremonyCount>1) throw Error('Marque apenas uma etapa como cerimônia para fixar o horário.');
+  const sorted=steps.map((s,i)=>{
+    const time=fixed && s.ceremony?clock(fixed.time):clock(s.time);
+    const day=fixed && s.ceremony?fixed.day:s.day;
+    if(!s.name.trim()||!Number.isFinite(time)||!duration(s.minutes)||![0,1].includes(day)) throw Error('Complete o nome, o horário e a duração na etapa '+(i+1)+'.');
+    const a=time+day*1440;
+    const team=Object.hasOwn(teams,s.team)?s.team:'both';
+    return {name:s.name.trim(),a,b:a+s.minutes,team,owner:(s.owner||'').trim(),place:(s.place||'').trim(),ceremony:!!s.ceremony};
+  }).sort((a,b)=>a.a-b.a);
+  const warnings=[];
+  if(fixed && !ceremonyCount) warnings.push('Marque a etapa da cerimônia para aplicar o horário fixo.');
+  const used=[];
+  for(const s of sorted){
+    if(s.a<first) warnings.push(s.name+' começa '+(first-s.a)+' min antes da cobertura.');
+    if(s.b>end) warnings.push(s.name+' termina '+(s.b-end)+' min após o contratado.');
+    for(const prior of used) {
+      if(s.a>=prior.b || !teams[s.team].some(t=>teams[prior.team].includes(t))) continue;
+      const lockRow=[s,prior].find(row=>fixed && row.ceremony);
+      const other=lockRow===s?prior:s;
+      const extra=lockRow && other.b>lockRow.a && other.a<=lockRow.a
+        ? ' '+other.name+' termina às '+formatMinute(other.b)+', depois do início fixo da cerimônia às '+formatMinute(lockRow.a)+'.'
+        : '';
+      warnings.push('Sobreposição de equipe: '+prior.name+' e '+s.name+'.'+extra);
+    }
+    if(fixed && !s.ceremony && s.a>=fixedMinute && /chegada/i.test(s.name) &&
+       (!ceremonyCount ? teams[s.team].length : teams[s.team].some(t=>teams[sorted.find(row=>row.ceremony).team].includes(t)))) {
+      warnings.push(s.name+' começa às '+formatMinute(s.a)+', no horário ou depois do início fixo da cerimônia às '+formatMinute(fixedMinute)+'.');
+    }
+    used.push(s);
+  }
+  const tail=sorted.length?end-Math.max(...sorted.map(s=>s.b)):null;
+  return {first,end,sorted,warnings,tail};
+}
+function outline(p){
+  const range=formatMinute(p.first)+' a '+formatMinute(p.end);
+  const line=s=>formatMinute(s.a)+' a '+formatMinute(s.b)+' | '+s.name+' | '+labels[s.team]+(s.owner?' | Resp.: '+s.owner:'')+(s.place?' | Local: '+s.place:'');
+  return ['*Cronograma de cobertura*','Cobertura: '+range,'',...p.sorted.map(line),
+    ...(p.warnings.length?['','*Pontos de atenção:*',...p.warnings.map(s=>'• '+s)]:p.tail?['','Folga ao final: '+p.tail+' min.']:[])].join('\n');
+}
+</script>
+<script>
+const $=id=>document.getElementById(id);
+const example=[
+  ['Making of','16:00',0,45],['Deslocamento','16:45',0,15],
+  ['Cerimônia','17:00',0,60,'both','','',true],['Retratos do casal e família','18:00',0,30],
+  ['Recepção','18:30',0,135]
+];
+const example7=[
+  ['Making of','17:00',0,45,'photo'],['Detalhes da decoração','17:00',0,35,'video'],
+  ['Deslocamento e chegada','17:45',0,30],['Cerimônia','18:30',0,60,'both','','',true],
+  ['Retratos do casal e família','19:30',0,30,'photo'],['Recepção','20:00',0,180],
+  ['Pista de dança','23:00',0,45],['Encerramento','23:45',0,15]
+];
+function insert([name='',time='',day=0,minutes='',team='both',owner='',place='',ceremony=false]=[]){
+  const item=$('line').content.firstElementChild.cloneNode(true);
+  item.querySelector('.name').value=name;item.querySelector('.time').value=time;
+  item.querySelector('.day').value=day;item.querySelector('.minutes').value=minutes;
+  item.querySelector('.team').value=team;item.querySelector('.owner').value=owner;
+  item.querySelector('.place').value=place;item.querySelector('.ceremony').checked=ceremony;
+  item.querySelector('.remove').addEventListener('click',()=>{item.remove();refresh();$('add').focus()});
+  $('rows').append(item);return item;
+}
+function refresh(){
+  const status=$('status'), summary=$('summary'), warnings=$('warnings');
+  warnings.replaceChildren(); $('copyStatus').textContent=''; $('copy').disabled=true; summary.value='';
+  const fixed=$('lock').checked?{time:$('lockTime').value,day:Number($('lockDay').value)}:null;
+  $('lockedFields').hidden=!fixed;
+  const steps=[...$('rows').children].map(el=>{
+    const ceremony=el.querySelector('.ceremony').checked;
+    el.querySelector('.day').disabled=el.querySelector('.time').disabled=!!fixed&&ceremony;
+    const row={name:el.querySelector('.name').value,time:el.querySelector('.time').value,day:Number(el.querySelector('.day').value),minutes:Number(el.querySelector('.minutes').value),
+      team:el.querySelector('.team').value,owner:el.querySelector('.owner').value,place:el.querySelector('.place').value,ceremony};
+    const timeControl=el.querySelector('.time'), dayControl=el.querySelector('.day');
+    for(const [control,value] of [[timeControl,fixed?.time],[dayControl,fixed?.day]]){
+      if(ceremony&&fixed){
+        if(control.dataset.manual===undefined)control.dataset.manual=control.value;
+        control.value=value;
+      }else if(control.dataset.manual!==undefined){
+        control.value=control.dataset.manual;
+        delete control.dataset.manual;
+      }
+    }
+    row.time=timeControl.value;row.day=Number(dayControl.value);
+    return row;
+  });
+  try{
+    const p=plan($('start').value,Number($('length').value),steps,fixed);
+    const range=formatMinute(p.first)+' a '+formatMinute(p.end);
+    status.classList.toggle('warn',!!p.warnings.length);
+    status.textContent='Cobertura: '+range+' • '+(!steps.length?'Adicione uma etapa.':p.warnings.length?'Revise os avisos abaixo.':p.tail===0?'Cronograma cabe, sem folga no fim.':'Cronograma cabe. Folga ao final: '+p.tail+' min.');
+    for(const warning of p.warnings){const li=document.createElement('li');li.textContent=warning;warnings.append(li)}
+    if(!steps.length)return;
+    summary.value=outline(p);
+    $('copy').disabled=false;
+  }catch(e){status.classList.add('warn');status.textContent=e.message}
+}
+document.addEventListener('input',refresh);
+$('add').addEventListener('click',()=>{insert().querySelector('.name').focus();refresh()});
+function load(template,start,length,ceremonyTime){
+  if($('rows').children.length && !confirm('Substituir as etapas atuais pelo modelo?'))return;
+  $('start').value=start;$('length').value=length;$('lock').checked=false;$('lockTime').value=ceremonyTime;$('lockDay').value='0';
+  $('rows').replaceChildren();template.forEach(insert);refresh();
+}
+$('example').addEventListener('click',()=>load(example,'16:00',300,'17:00'));
+$('example7').addEventListener('click',()=>load(example7,'17:00',420,'18:30'));
+$('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('summary').value);$('copyStatus').textContent='Resumo copiado.'}catch{$('summary').focus();$('summary').select();$('copyStatus').textContent='Texto selecionado. Pressione Ctrl+C para copiar.'}});
+example.forEach(insert);refresh();
+</script></html>
