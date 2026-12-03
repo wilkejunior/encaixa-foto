@@ -1,0 +1,15 @@
+const {test}=require('node:test');
+const a=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const path=require('node:path');
+const c=vm.createContext({});
+const html=fs.readFileSync(path.join(__dirname,'encaixa-foto.html'),'utf8');
+vm.runInContext(html.split('<script id="core">')[1].split('</script>')[0],c);
+const s=(name,time,minutes,day=0)=>({name,time,minutes,day});
+test('folga de 15 minutos',()=>{const p=c.plan('16:00',300,[s('Recepção','18:30',135)]);a.equal(p.tail,15);a.equal(p.warnings.length,0)});
+test('excesso de 10 minutos',()=>{const p=c.plan('16:00',300,[s('Recepção','18:30',160)]);a.equal(p.tail,-10);a.match(p.warnings[0],/10 min após/)});
+test('etapas adjacentes e início antes da janela',()=>{const p=c.plan('16:00',120,[s('A','15:50',20),s('B','16:10',20)]);a.equal(p.warnings.length,1);a.match(p.warnings[0],/10 min antes/)});
+test('sobreposição',()=>{const p=c.plan('16:00',120,[s('A','16:00',30),s('B','16:25',20)]);a.match(p.warnings[0],/Sobreposição/)});
+test('virada de dia',()=>{const p=c.plan('22:00',180,[s('Pista','00:20',40,1)]);a.equal(p.tail,0);a.equal(p.warnings.length,0);a.equal(c.formatMinute(p.end),'01:00 (+1 dia)')});
+test('entrada inválida',()=>{a.throws(()=>c.plan('24:00',300,[]));a.throws(()=>c.plan('16:00',300,[s('Festa','17:00',2.5)]))});
